@@ -19,7 +19,7 @@ export const config = {
    *
    * Set VITE_API_URL for a deployed build where the API lives on another host.
    */
-  apiBaseUrl: import.meta.env.VITE_API_URL ?? "/api",
+  apiBaseUrl: import.meta.env.DEV ? "/api" : import.meta.env.VITE_API_URL ?? "/api",
 
   /** True under `npm run dev`, false in a `npm run build` bundle. */
   isDev: import.meta.env.DEV,

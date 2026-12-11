@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import type { createPostSchema, updatePostSchema } from "./post.validator.js";
 import type { ReactionType } from "../reaction/reaction.types.js";
-import type { Post, PostVisibility } from "../../generated/prisma/client.js";
+import type { Post, PostVisibility, Prisma } from "../../generated/prisma/client.js";
 
 // Every type the Post module owns. See modules/auth/auth.types.ts for the same idea on that side.
 
@@ -34,6 +34,7 @@ export interface UpdatePostData {
 export interface PostResource {
   id: string;
   author_id: string;
+  author: { id: string; username: string; display_name: string };
   body: string | null;
   visibility: PostVisibility;
   like_count: number;
@@ -50,8 +51,8 @@ export type UpdatePostInput = z.infer<typeof updatePostSchema>;
 // ─── Feed ────────────────────────────────────────────────────────────────────
 
 export interface PostAuthor { id: string; username: string; displayName: string }
-// A post with its author included (Prisma `include: { author: { select: { id, username, displayName } } }`).
-export type PostWithAuthor = Post & { author: PostAuthor };
+export const postAuthorSelect = { id: true, username: true, displayName: true } as const;
+export const postWithAuthor = { author: { select: postAuthorSelect } } as const;
+export type PostWithAuthor = Prisma.PostGetPayload<{ include: typeof postWithAuthor }>;
 // Everything one feed item needs, including what's specific to the viewer.
-export interface PostView { post: PostWithAuthor; myReaction: ReactionType | null }
-export interface FeedPage { items: PostView[]; nextCursor: string | null }
+export interface FeedPage { items: PostWithAuthor[]; nextCursor: string | null }

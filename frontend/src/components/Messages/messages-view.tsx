@@ -3,7 +3,8 @@ import { Send, Phone, Video, Search, MoreHorizontal, CheckCheck, Check, Papercli
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { conversations as initialConvs, users, type Conversation, type ChatMessage } from '@/lib/mock-data';
+import { conversations as initialConvs, users } from '@/lib/mock-data';
+import type { Conversation, ChatMessage } from '@/types/chat';
 import { cn } from '@/lib/utils';
 
 export function MessagesView() {

@@ -9,7 +9,8 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { users, type Meeting } from '@/lib/mock-data';
+import { users } from '@/lib/mock-data';
+import type { Meeting } from '@/types/meeting';
 import { cn } from '@/lib/utils';
 
 interface Props {

@@ -19,7 +19,8 @@ import {
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
-import { users, type Meeting } from '@/lib/mock-data';
+import { users } from '@/lib/mock-data';
+import type { Meeting } from '@/types/meeting';
 
 export function MeetingRoom({ meeting, onLeave }: { meeting: Meeting; onLeave: () => void }) {
   const me = users.me;

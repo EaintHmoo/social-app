@@ -11,7 +11,6 @@ import {
   Globe,
   Users,
   Lock,
-  Video,
   Check,
   Send,
 } from 'lucide-react';
@@ -22,7 +21,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { type Post, type ReactionType, type Comment, users } from '@/lib/mock-data';
+import { users } from '@/lib/mock-data';
+import type { PostResponse, ReactionType, Comment } from '@/types/post';
 import { cn } from '@/lib/utils';
 
 const reactionConfig: { type: ReactionType; icon: typeof ThumbsUp; label: string; color: string; emoji: string }[] = [
@@ -38,13 +38,18 @@ const visibilityMeta = {
   PRIVATE: { icon: Lock, label: 'Private' },
 } as const;
 
-export function PostCard({ post }: { post: Post }) {
-  const author = users[post.authorId];
-  const [reactions, setReactions] = useState(post.reactions);
-  const [myReaction, setMyReaction] = useState<ReactionType | null>(post.reactionByMe);
+export function PostCard({ post }: { post: PostResponse }) {
+  const knownAuthor = users[post.author_id];
+  const author = knownAuthor ?? {
+    ...users.me,
+    name: post.author?.display_name || users.me?.name,
+    username: post.author?.username,
+  };
+  const [reactions, setReactions] = useState({ like: post.like_count, love: 0, laugh: 0, sad: 0 });
+  const [myReaction, setMyReaction] = useState<ReactionType | null>(null);
   const [showComments, setShowComments] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [comments, setComments] = useState<Comment[]>(post.comments);
+  const [comments, setComments] = useState<Comment[]>([]);
   const [draft, setDraft] = useState('');
 
   const totalReactions = Object.values(reactions).reduce((a, b) => a + b, 0);
@@ -92,7 +97,7 @@ export function PostCard({ post }: { post: Post }) {
             <span className="text-xs text-muted-foreground">· @{author.username}</span>
           </div>
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span>{post.createdAt}</span>
+            <span>{new Date(post.created_at).toLocaleString()}</span>
             <span>·</span>
             <VisIcon className="h-3 w-3" />
             <span>{visibilityMeta[post.visibility].label}</span>
@@ -114,47 +119,7 @@ export function PostCard({ post }: { post: Post }) {
       </div>
 
       {/* Body */}
-      <p className="mt-3 whitespace-pre-line text-[15px] leading-relaxed text-foreground/90">{post.text}</p>
-
-      {/* Images */}
-      {post.images.length > 0 && (
-        <div
-          className={cn(
-            'mt-3 overflow-hidden rounded-xl border border-border',
-            post.images.length === 1 ? 'grid grid-cols-1' : 'grid grid-cols-2 gap-1',
-          )}
-        >
-          {post.images.map((src, i) => (
-            <img
-              key={i}
-              src={src}
-              alt=""
-              loading="lazy"
-              className={cn(
-                'w-full bg-muted object-cover transition-transform duration-500 hover:scale-[1.02]',
-                post.images.length === 1 ? 'max-h-[460px]' : 'h-48 sm:h-56',
-              )}
-            />
-          ))}
-        </div>
-      )}
-
-      {/* Meeting invite */}
-      {post.meetingInvite && (
-        <a
-          href="#meetings"
-          className="mt-3 flex items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3 transition-colors hover:bg-primary/10"
-        >
-          <div className="grid h-10 w-10 place-items-center rounded-lg bg-primary/15 text-primary">
-            <Video className="h-5 w-5" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold">{post.meetingInvite.title}</p>
-            <p className="text-xs text-muted-foreground">Starts {post.meetingInvite.startsIn}</p>
-          </div>
-          <span className="rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">Join</span>
-        </a>
-      )}
+      <p className="mt-3 whitespace-pre-line text-[15px] leading-relaxed text-foreground/90">{post.body}</p>
 
       {/* Counts */}
       <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
@@ -164,9 +129,9 @@ export function PostCard({ post }: { post: Post }) {
         </div>
         <div className="flex items-center gap-3">
           <button onClick={() => setShowComments((s) => !s)} className="hover:text-foreground">
-            {comments.length} comments
+            {post.comment_count + comments.length} comments
           </button>
-          <span>{post.shareCount} shares</span>
+          <span>0 shares</span>
         </div>
       </div>
 

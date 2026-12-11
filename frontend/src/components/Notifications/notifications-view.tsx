@@ -3,7 +3,8 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useState } from 'react';
-import { notifications as initial, users, type Notification } from '@/lib/mock-data';
+import { notifications as initial, users } from '@/lib/mock-data';
+import type { Notification } from '@/types/notification';
 import { cn } from '@/lib/utils';
 
 const iconFor: Record<Notification['type'], typeof Heart> = {

@@ -10,6 +10,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import type { PostVisibility } from '@/types/post';
 
 const visibilityOptions = [
   { value: 'PUBLIC', label: 'Public', icon: Globe, desc: 'Anyone can see this post' },
@@ -17,16 +18,24 @@ const visibilityOptions = [
   { value: 'PRIVATE', label: 'Private', icon: Lock, desc: 'Only you' },
 ] as const;
 
-export function Composer({ onPost }: { onPost: (text: string) => void }) {
+export function Composer({ onPost }: { onPost: (text: string, visibility: PostVisibility) => Promise<void> }) {
   const me = users.me;
   const [text, setText] = useState('');
   const [visibility, setVisibility] = useState<(typeof visibilityOptions)[number]>(visibilityOptions[0]);
+  const [submitting, setSubmitting] = useState(false);
   const VisIcon = visibility.icon;
 
-  const submit = () => {
-    if (!text.trim()) return;
-    onPost(text.trim());
-    setText('');
+  const submit = async () => {
+    if (!text.trim() || submitting) return;
+    setSubmitting(true);
+    try {
+      await onPost(text.trim(), visibility.value);
+      setText('');
+    } catch {
+      // The feed displays the request error; keep the draft so it can be retried.
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -76,7 +85,7 @@ export function Composer({ onPost }: { onPost: (text: string) => void }) {
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
-            <Button onClick={submit} disabled={!text.trim()} size="sm" className="gap-1.5 rounded-full">
+            <Button onClick={submit} disabled={!text.trim() || submitting} size="sm" className="gap-1.5 rounded-full">
               <Send className="h-3.5 w-3.5" />
               Post
             </Button>

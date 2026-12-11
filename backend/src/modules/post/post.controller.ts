@@ -3,13 +3,22 @@ import * as postService from "./post.service.js";
 import { postResource } from "./post.resource.js";
 import type { CreatePostInput, UpdatePostInput } from "./post.types.js";
 import { authUser } from "../auth/auth.request.js";
+import { AppError } from "../../shared/errors/AppError.js";
+import { isUuid } from "../../shared/errors/prisma.js";
 
 type IdParams = { id: string };
 
 // GET /posts
 export async function index(req: Request, res: Response) {
-  const posts = await postService.listPosts(authUser(req).id);
-  res.json(posts.map(postResource));
+  const limitValue = req.query.limit === undefined ? 3 : Number(req.query.limit);
+  if (!Number.isInteger(limitValue) || limitValue < 1 || limitValue > 50) {
+    throw new AppError(400, "limit must be an integer between 1 and 50.");
+  }
+  const cursor = req.query.cursor === undefined ? null : String(req.query.cursor);
+  if (cursor !== null && !isUuid(cursor)) throw new AppError(400, "cursor must be a valid post id.");
+
+  const page = await postService.listPosts(authUser(req).id, { cursor, limit: limitValue });
+  res.json({ items: page.items.map((post) => postResource(post)), next_cursor: page.nextCursor });
 }
 
 // GET /posts/:id

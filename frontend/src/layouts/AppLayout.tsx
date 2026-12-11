@@ -57,44 +57,47 @@ export function AppLayout() {
   };
 
   return (
-    <div className="flex min-h-dvh bg-background text-foreground">
-      <Sidebar {...sidebarProps} />
+    <>  
+        <div className="flex min-h-dvh bg-background text-foreground">
+          <Sidebar {...sidebarProps} />
 
-      {/* Mobile drawer: the same Sidebar, forced visible and pinned over the page. */}
-      {menuOpen && (
-        <div className="fixed inset-0 z-50 md:hidden">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setMenuOpen(false)} />
-          <Sidebar
-            {...sidebarProps}
-            onNavigate={() => setMenuOpen(false)}
-            className="fixed left-0 top-0 flex bg-background"
-          />
+          {/* Mobile drawer: the same Sidebar, forced visible and pinned over the page. */}
+          {menuOpen && (
+            <div className="fixed inset-0 z-50 md:hidden">
+              <div className="absolute inset-0 bg-black/40" onClick={() => setMenuOpen(false)} />
+              <Sidebar
+                {...sidebarProps}
+                onNavigate={() => setMenuOpen(false)}
+                className="fixed left-0 top-0 flex bg-background"
+              />
+            </div>
+          )}
+
+          <div className="flex min-w-0 flex-1 flex-col">
+            <TopBar unread={unread} onOpenMenu={() => setMenuOpen(true)} />
+
+            <div className="flex flex-1 gap-6 px-4 md:px-6">
+              {/* pb-24 keeps the last item clear of the fixed mobile bottom nav. */}
+              <main className="min-w-0 flex-1 pb-24 md:pb-8">
+                {/* Where "You were signed out in another tab" and friends land while the user is
+                    still on a signed-in page. */}
+                {notice && (
+                  <div className="pt-5">
+                    <Alert tone="info" onDismiss={dismissNotice}>
+                      {notice}
+                    </Alert>
+                  </div>
+                )}
+                <Outlet context={{ openNewMeeting } satisfies AppLayoutContext} />
+              </main>
+              <RightRail />
+            </div>
+          </div>
+
+          <MobileNav unread={unread} />
+          <NewMeetingDialog open={newMeetingOpen} onClose={() => setNewMeetingOpen(false)} />
         </div>
-      )}
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar unread={unread} onOpenMenu={() => setMenuOpen(true)} />
-
-        <div className="flex flex-1 gap-6 px-4 md:px-6">
-          {/* pb-24 keeps the last item clear of the fixed mobile bottom nav. */}
-          <main className="min-w-0 flex-1 pb-24 md:pb-8">
-            {/* Where "You were signed out in another tab" and friends land while the user is
-                still on a signed-in page. */}
-            {notice && (
-              <div className="pt-5">
-                <Alert tone="info" onDismiss={dismissNotice}>
-                  {notice}
-                </Alert>
-              </div>
-            )}
-            <Outlet context={{ openNewMeeting } satisfies AppLayoutContext} />
-          </main>
-          <RightRail />
-        </div>
-      </div>
-
-      <MobileNav unread={unread} />
-      <NewMeetingDialog open={newMeetingOpen} onClose={() => setNewMeetingOpen(false)} />
-    </div>
+    </>
+    
   );
 }

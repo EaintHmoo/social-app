@@ -1,9 +1,14 @@
-import type { Post, PostResource } from "./post.types.js";
+import type { PostResource, PostWithAuthor } from "./post.types.js";
 
-export function postResource(post: Post): PostResource {
+export function postResource(post: PostWithAuthor): PostResource {
   return {
     id: post.id,
     author_id: post.authorId,
+    author: {
+      id: post.author.id,
+      username: post.author.username,
+      display_name: post.author.displayName,
+    },
     body: post.body,
     visibility: post.visibility,
     like_count: post.likeCount,

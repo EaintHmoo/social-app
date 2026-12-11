@@ -1,90 +1,10 @@
 // Centralized mock data for the SocialMeet frontend demo.
 // In the real app these shapes come from the API; here they're static so the UI is fully interactive.
-
-export type ReactionType = 'like' | 'love' | 'laugh' | 'sad';
-
-export interface User {
-  id: string;
-  name: string;
-  username: string;
-  avatar: string;
-  role: string;
-  bio: string;
-  verified?: boolean;
-  online?: boolean;
-  followers: number;
-  following: number;
-}
-
-export interface Comment {
-  id: string;
-  authorId: string;
-  text: string;
-  createdAt: string; // relative label
-  likes: number;
-}
-
-export interface Post {
-  id: string;
-  authorId: string;
-  text: string;
-  images: string[];
-  visibility: 'PUBLIC' | 'FOLLOWERS' | 'PRIVATE';
-  createdAt: string;
-  reactions: Record<ReactionType, number>;
-  reactionByMe: ReactionType | null;
-  commentCount: number;
-  comments: Comment[];
-  shareCount: number;
-  meetingInvite?: { slug: string; title: string; startsIn: string };
-}
-
-export interface Meeting {
-  id: string;
-  title: string;
-  slug: string;
-  hostId: string;
-  scheduledAt: string; // relative label
-  startsInLabel: string;
-  status: 'live' | 'upcoming' | 'scheduled' | 'ended';
-  participants: number;
-  capacity: number;
-  waitingRoom: boolean;
-  recording: boolean;
-  invitees: number;
-  tags: string[];
-}
-
-export interface Conversation {
-  id: string;
-  name: string;
-  avatar: string;
-  isGroup: boolean;
-  lastMessage: string;
-  lastSender?: string;
-  unread: number;
-  online: boolean;
-  messages: ChatMessage[];
-}
-
-export interface ChatMessage {
-  id: string;
-  authorId: string;
-  text: string;
-  createdAt: string;
-  mine: boolean;
-  status?: 'sent' | 'delivered' | 'read';
-}
-
-export interface Notification {
-  id: string;
-  type: 'follow' | 'like' | 'comment' | 'mention' | 'meeting' | 'recording' | 'message';
-  actorId: string;
-  text: string;
-  createdAt: string;
-  read: boolean;
-  href?: string;
-}
+import type { Post } from '@/types/post';
+import type { User } from '@/types/user';
+import type { Conversation } from '@/types/chat';
+import type { Meeting } from '@/types/meeting';
+import type { Notification } from '@/types/notification';
 
 export const users: Record<string, User> = {
   me: {
