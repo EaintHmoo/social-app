@@ -1,85 +1,64 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Composer } from '@/components/Feed/composer';
 import { StoriesRail } from '@/components/Feed/stories-rail';
 import { PostCard } from '@/components/Feed/post-card';
 import { Loader2 } from 'lucide-react';
-import type { PostVisibility, PostResponse } from '@/types/post';
+import type { PostVisibility } from '@/types/post';
 import { errorMessage } from '@/services/ApiError';
 import { createPost, postList } from '@/features/post/api';
 import { ToastDialog, type ToastState } from '@/components/Feed/toast-dialog';
 
+const POSTS_QUERY_KEY = ['posts'] as const;
+
 export function FeedView() {
-  const [posts, setPosts] = useState<PostResponse[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [hasMore, setHasMore] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
   const [toast, setToast] = useState<ToastState>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
-  const cursorRef = useRef<string | null>(null);
-  const hasMoreRef = useRef(true);
-  const loadingRef = useRef(false);
-  const requestIdRef = useRef(0);
-
-  const fetchPage = useCallback(async (
-    cursor: string | null,
-    signal?: AbortSignal,
-    replace = false,
-  ) => {
-    if (loadingRef.current || (!replace && !hasMoreRef.current)) return;
-    loadingRef.current = true;
-    const requestId = ++requestIdRef.current;
-    setLoadError(null);
-    if (replace) setLoading(true);
-    else setLoadingMore(true);
-
-    try {
-      const page = await postList({ cursor, limit: 3 }, signal);
-      if (signal?.aborted) return;
-      setPosts((current) => replace ? page.items : [...current, ...page.items]);
-      cursorRef.current = page.next_cursor;
-      hasMoreRef.current = page.next_cursor !== null;
-      setHasMore(hasMoreRef.current);
-    } catch (err) {
-      if (!signal?.aborted) setLoadError(errorMessage(err));
-    } finally {
-      if (requestId === requestIdRef.current) {
-        loadingRef.current = false;
-      }
-      if (!signal?.aborted && requestId === requestIdRef.current) {
-        setLoading(false);
-        setLoadingMore(false);
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetchPage(null, controller.signal, true);
-    return () => {
-      controller.abort();
-      if (loadingRef.current) {
-        loadingRef.current = false;
-        requestIdRef.current += 1;
-      }
-    };
-  }, [fetchPage]);
+  const {
+    data,
+    error,
+    fetchNextPage,
+    hasNextPage,
+    isError,
+    isFetchingNextPage,
+    isLoading,
+    refetch,
+  } = useInfiniteQuery({
+    queryKey: POSTS_QUERY_KEY,
+    queryFn: ({ pageParam, signal }) => {
+      return postList({ cursor: pageParam, limit: 3 }, signal);
+    },
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
+  });
+  const posts = data?.pages.flatMap((page) => page.items) ?? [];
+  const loadError = isError ? errorMessage(error) : null;
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
-    if (!sentinel || !hasMore || loadError) return;
+    if (!sentinel || !hasNextPage || isError || isFetchingNextPage) return;
     const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) void fetchPage(cursorRef.current);
+      if (entry.isIntersecting) void fetchNextPage();
     }, { rootMargin: '200px' });
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [fetchPage, hasMore, loadError, loading, posts.length]);
+  }, [fetchNextPage, hasNextPage, isError, isFetchingNextPage, posts.length]);
 
   const handleNewPost = async (text: string, visibility: PostVisibility) => {
     setToast(null);
     try {
       const created = await createPost({ body: text, visibility });
-      setPosts((current) => [created, ...current]);
+      queryClient.setQueryData(POSTS_QUERY_KEY, (current: typeof data) => {
+        if (!current || current.pages.length === 0) return current;
+        return {
+          ...current,
+          pages: current.pages.map((page, index) => index === 0
+            ? { ...page, items: [created, ...page.items] }
+            : page),
+        };
+      });
+      await queryClient.invalidateQueries({ queryKey: POSTS_QUERY_KEY });
       setToast({ type: 'success', message: 'Your post was published.' });
     } catch (err) {
       const message = errorMessage(err);
@@ -94,7 +73,7 @@ export function FeedView() {
       <Composer onPost={handleNewPost} />
       {toast && <ToastDialog toast={toast} onDismiss={() => setToast(null)} />}
       <div className="space-y-4">
-        {loading && (
+        {isLoading && (
           <div className="flex justify-center py-6 text-muted-foreground">
             <Loader2 className="h-5 w-5 animate-spin" aria-label="Loading posts" />
           </div>
@@ -104,23 +83,23 @@ export function FeedView() {
           <div className="flex flex-col items-center gap-2 py-4 text-sm text-muted-foreground">
             <p>{loadError}</p>
             <button
-              onClick={() => void fetchPage(cursorRef.current, undefined, posts.length === 0)}
+              onClick={() => void refetch()}
               className="rounded-full border border-border px-4 py-2 font-medium hover:bg-accent hover:text-foreground"
             >
               Try again
             </button>
           </div>
         )}
-        {loadingMore && (
+        {isFetchingNextPage && (
           <div className="flex justify-center py-6 text-muted-foreground" role="status">
             <Loader2 className="h-5 w-5 animate-spin" aria-label="Loading more posts" />
           </div>
         )}
-        {hasMore && !loading && <div ref={sentinelRef} className="h-1" aria-hidden="true" />}
-        {!hasMore && posts.length > 0 && (
+        {hasNextPage && !isLoading && <div ref={sentinelRef} className="h-1" aria-hidden="true" />}
+        {!hasNextPage && posts.length > 0 && (
           <p className="py-5 text-center text-sm text-muted-foreground">You’re all caught up.</p>
         )}
-        {!loading && posts.length === 0 && (
+        {!isLoading && posts.length === 0 && (
           !loadError && <p className="rounded-xl border border-border bg-card/60 p-6 text-center text-sm text-muted-foreground">
             No posts yet. Share something with your network.
           </p>
