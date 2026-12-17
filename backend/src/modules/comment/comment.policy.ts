@@ -1,6 +1,6 @@
 import type { Prisma } from "../../generated/prisma/client.js";
 
-export function visibleTo(viewerId: string): Prisma.PostWhereInput {
+export function visibleTo(viewerId: string): Prisma.CommentWhereInput {
   return {
     deletedAt: null,
     author: {
@@ -8,14 +8,6 @@ export function visibleTo(viewerId: string): Prisma.PostWhereInput {
       // Blocks hide content in both directions.
       blocking: { none: { blockedId: viewerId } },
       blockedBy: { none: { blockerId: viewerId } },
-    },
-    OR: [
-      { authorId: viewerId },
-      { visibility: "PUBLIC" },
-      {
-        visibility: "FOLLOWERS",
-        author: { followers: { some: { followerId: viewerId, status: "ACTIVE" } } },
-      },
-    ],
+    }
   };
 }

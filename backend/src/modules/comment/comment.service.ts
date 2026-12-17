@@ -1,27 +1,39 @@
 import { prisma } from "../../shared/config/prisma.js";
-import { CommentWithAuthor, type CreateCommentData, type FeedPage, type Comment, type CommentWithAuthor, type UpdateCommentData } from "./comment.types.js";
+import { CommentWithAuthor, type CommentList, type CreateCommentData, type UpdateCommentData } from "./comment.types.js";
 import { AppError } from "../../shared/errors/AppError.js";
-import { isUuid } from "../../shared/errors/prisma.js";
 import { visibleTo } from "./comment.policy.js";
+import type { Comment } from "../../generated/prisma/client.js";
+import { getVisiblePost } from "../post/post.service.js";
 
-// Newest first, using the stable (createdAt, id) order for cursor pagination.
-export async function listComments(
+type PageOptions = { cursor: string | null; limit: number };
+
+async function findVisibleComment(postId: string, commentId: string, viewerId: string): Promise<Comment | null> {
+  return prisma.comment.findFirst({
+    where: { id: commentId, postId, ...visibleTo(viewerId) },
+  });
+}
+
+async function listCommentPage(
+  postId: string,
   viewerId: string,
-  { cursor, limit }: { cursor: string | null; limit: number },
-): Promise<FeedPage> {
+  parentId: string | null,
+  { cursor, limit }: PageOptions,
+): Promise<CommentList> {
+  const baseWhere = { postId, parentId, ...visibleTo(viewerId) };
+
   if (cursor) {
     const cursorComment = await prisma.comment.findFirst({
-      where: { id: cursor, ...visibleTo(viewerId) },
+      where: { ...baseWhere, id: cursor },
       select: { id: true },
     });
     if (!cursorComment) throw new AppError(400, "cursor is invalid or no longer available.");
   }
 
   const rows = await prisma.comment.findMany({
-    where: visibleTo(viewerId),
+    where: baseWhere,
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: limit + 1,
-    ...(cursor && { cursor: { id: cursor }, skip: 1 }),
+    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     include: CommentWithAuthor,
   });
   const hasNextPage = rows.length > limit;
@@ -32,44 +44,93 @@ export async function listComments(
   };
 }
 
-// null for "doesn't exist" AND "exists but you can't see it" — callers turn both into the same 404.
-export async function findVisibleComment(id: string, viewerId: string): Promise<CommentWithAuthor | null> {
-  if (!isUuid(id)) return null; // Commentgres would reject a malformed uuid with a 500
-  return prisma.comment.findFirst({ where: { id, ...visibleTo(viewerId) }, include: CommentWithAuthor });
+// Top-level comments are listed only after the viewer passes the post visibility policy.
+export async function listComments(postId: string, viewerId: string, options: PageOptions): Promise<CommentList> {
+  await getVisiblePost(postId, viewerId);
+  return listCommentPage(postId, viewerId, null, options);
 }
 
-export async function getVisibleComment(id: string, viewerId: string): Promise<CommentWithAuthor> {
-  const Comment = await findVisibleComment(id, viewerId);
-  if (!Comment) throw new AppError(404, "Comment not found.");
-  return Comment;
+export async function listReplies(
+  postId: string,
+  parentId: string,
+  viewerId: string,
+  options: PageOptions,
+): Promise<CommentList> {
+  await getVisiblePost(postId, viewerId);
+  const parent = await findVisibleComment(postId, parentId, viewerId);
+  if (!parent || parent.parentId !== null) throw new AppError(404, "Comment not found.");
+  return listCommentPage(postId, viewerId, parentId, options);
 }
 
-export function createComment(data: CreateCommentData): Promise<CommentWithAuthor> {
-  return prisma.comment.create({ data, include: CommentWithAuthor });
+export async function createComment(data: CreateCommentData) {
+  await getVisiblePost(data.postId, data.authorId);
+  return prisma.$transaction(async (tx) => {
+    const comment = await tx.comment.create({ data, include: CommentWithAuthor });
+    await tx.post.update({ where: { id: data.postId }, data: { commentCount: { increment: 1 } } });
+    return comment;
+  });
 }
 
-export function updateComment(Comment: Comment, { body, visibility }: UpdateCommentData): Promise<CommentWithAuthor> {
+export async function createReply(data: CreateCommentData & { parentId: string }) {
+  await getVisiblePost(data.postId, data.authorId);
+  return prisma.$transaction(async (tx) => {
+    const parent = await tx.comment.findFirst({
+      where: { id: data.parentId, postId: data.postId, parentId: null, ...visibleTo(data.authorId) },
+      select: { id: true },
+    });
+    if (!parent) throw new AppError(404, "Comment not found.");
+
+    const comment = await tx.comment.create({ data, include: CommentWithAuthor });
+    await Promise.all([
+      tx.comment.update({ where: { id: parent.id }, data: { replyCount: { increment: 1 } } }),
+      tx.post.update({ where: { id: data.postId }, data: { commentCount: { increment: 1 } } }),
+    ]);
+    return comment;
+  });
+}
+
+export async function getOwnedComment(postId: string, commentId: string, userId: string): Promise<Comment> {
+  await getVisiblePost(postId, userId);
+  const comment = await findVisibleComment(postId, commentId, userId);
+  if (!comment) throw new AppError(404, "Comment not found.");
+  if (comment.authorId !== userId) throw new AppError(403, "You can only modify your own comments.");
+  return comment;
+}
+
+export function updateComment(comment: Comment, { body }: UpdateCommentData) {
   return prisma.comment.update({
-    where: { id: Comment.id },
+    where: { id: comment.id },
     data: {
       body,
-      visibility,
-      // "Edited" means the text changed. Changing who can see it isn't an edit to the content.
-      ...(body !== undefined && body !== Comment.body && { editedAt: new Date() }),
+      ...(body !== undefined && body !== comment.body && { editedAt: new Date() }),
     },
     include: CommentWithAuthor,
   });
 }
 
-// Soft delete: the row (and its reactions/comments) stays for moderation and reports, but
-// visibleTo() filters it out everywhere. Laravel: SoftDeletes.
-export async function deleteComment(Comment: Comment): Promise<void> {
-  await prisma.comment.update({ where: { id: Comment.id }, data: { deletedAt: new Date() } });
-}
+export async function deleteComment(comment: Comment): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    const where = comment.parentId === null
+      ? { OR: [{ id: comment.id }, { parentId: comment.id }], deletedAt: null }
+      : { id: comment.id, deletedAt: null };
+    const deleted = await tx.comment.updateMany({ where, data: { deletedAt: new Date() } });
+    if (deleted.count === 0) return;
 
-// 404 if the viewer can't see it; 403 only when they CAN see it but it isn't theirs.
-export async function getOwnedComment(id: string, userId: string): Promise<Comment> {
-  const Comment = await getVisibleComment(id, userId);
-  if (Comment.authorId !== userId) throw new AppError(403, "You can only modify your own Comments.");
-  return Comment;
+    await tx.post.update({
+      where: { id: comment.postId },
+      data: { commentCount: { decrement: deleted.count } },
+    });
+
+    if (comment.parentId !== null) {
+      await tx.comment.update({
+        where: { id: comment.parentId },
+        data: { replyCount: { decrement: deleted.count } },
+      });
+    } else {
+      await tx.comment.update({
+        where: { id: comment.id },
+        data: { replyCount: 0 },
+      });
+    }
+  });
 }

@@ -5,12 +5,14 @@ import postRoutes from "./modules/post/post.routes.js";
 import reactionRoutes from "./modules/reaction/reaction.routes.js";
 import errorHandler, { notFoundHandler } from "./shared/middleware/errorHandler.js";
 import { prisma } from "./shared/config/prisma.js";
+import commentRoutes from "./modules/comment/comment.routes.js";
 
 const app = express();
 app.use(express.json());
 
 app.use("/auth", authRoutes);
 app.use("/posts/:postId/reactions", reactionRoutes);
+app.use("/posts/:postId/comments", commentRoutes);
 app.use("/posts", postRoutes);
 
 app.use(notFoundHandler);

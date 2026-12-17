@@ -1,20 +1,19 @@
-import type { PostResource, PostWithAuthor } from "./comment.types.js";
+import type { CommentResource, CommentWithAuthor } from "./comment.types.js";
 
-export function postResource(post: PostWithAuthor): PostResource {
+export function commentResource(comment: CommentWithAuthor): CommentResource {
   return {
-    id: post.id,
-    author_id: post.authorId,
+    id: comment.id,
+    author_id: comment.authorId,
     author: {
-      id: post.author.id,
-      username: post.author.username,
-      display_name: post.author.displayName,
+      id: comment.author.id,
+      username: comment.author.username,
+      display_name: comment.author.displayName,
     },
-    body: post.body,
-    visibility: post.visibility,
-    like_count: post.likeCount,
-    comment_count: post.commentCount,
-    edited_at: post.editedAt,
-    created_at: post.createdAt,
-    updated_at: post.updatedAt,
+    post_id: comment.postId,
+    parent_id: comment.parentId,
+    body: comment.body,
+    reply_count: comment.replyCount,
+    edited_at: comment.editedAt,
+    created_at: comment.createdAt,    
   };
 }
